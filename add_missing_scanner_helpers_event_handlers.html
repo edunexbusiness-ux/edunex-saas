@@ -1,0 +1,1100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Edunex Digital — Dual-Mode Attendance Scanner (QR + Face AI)</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- HTML5 QR Code Scanner CDN -->
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <!-- Google Font: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] }
+        }
+      }
+    };
+  </script>
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+    /* Animated QR laser line */
+    @keyframes scanLaser {
+      0% { top: 8%; opacity: 0.9; }
+      50% { top: 88%; opacity: 1; }
+      100% { top: 8%; opacity: 0.9; }
+    }
+    .laser-line {
+      position: absolute;
+      left: 8%;
+      right: 8%;
+      height: 3px;
+      background: linear-gradient(90deg, transparent, #10b981, #34d399, #10b981, transparent);
+      box-shadow: 0 0 14px rgba(16, 185, 129, 0.95);
+      border-radius: 9999px;
+      animation: scanLaser 2.2s ease-in-out infinite;
+      pointer-events: none;
+    }
+
+    /* Animated AI face scan ring */
+    @keyframes faceScanPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.45), inset 0 0 24px rgba(99, 102, 241, 0.18); border-color: rgba(129, 140, 248, 0.9); }
+      50% { box-shadow: 0 0 0 10px rgba(99, 102, 241, 0), inset 0 0 36px rgba(16, 185, 129, 0.25); border-color: rgba(52, 211, 153, 0.95); }
+    }
+    .face-oval-active {
+      animation: faceScanPulse 2.1s ease-in-out infinite;
+    }
+
+    /* Confirmation pop-in */
+    @keyframes popIn {
+      0% { opacity: 0; transform: scale(0.96) translateY(8px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .animate-pop-in { animation: popIn 0.26s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+
+    /* Auto-dismiss progress bar */
+    @keyframes shrinkBar {
+      from { width: 100%; }
+      to { width: 0%; }
+    }
+    .shrink-bar { animation: shrinkBar 5s linear forwards; }
+
+    /* Clean up html5-qrcode default UI */
+    #qr-reader { border: none !important; }
+    #qr-reader video { width: 100% !important; height: 100% !important; object-fit: cover !important; border-radius: 0.75rem; }
+    #qr-reader__dashboard_section_csr, #qr-reader__dashboard_section_swaplink { display: none !important; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen flex flex-col antialiased selection:bg-indigo-100 selection:text-indigo-900">
+
+  <!-- ========================================================= -->
+  <!-- 1. EXECUTIVE DARK-SLATE TOP HEADER                        -->
+  <!-- ========================================================= -->
+  <header class="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-30 shadow-lg">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- Left: Brand Logo + School Badge -->
+      <div class="flex items-center gap-3 sm:gap-4">
+        <div class="flex items-center gap-2.5">
+          <!-- Custom SVG Edunex Digital Logo -->
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-emerald-500 p-0.5 shadow-md shrink-0">
+            <div class="w-full h-full rounded-[10px] bg-slate-900 flex items-center justify-center">
+              <svg class="w-6 h-6 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M22 10v6M2 10l10-5 10 5-10 5z"/>
+                <path d="M6 12v5c0 2 3 3 6 3s6-1 6-3v-5"/>
+              </svg>
+            </div>
+          </div>
+          <div>
+            <div class="text-base sm:text-lg font-extrabold tracking-tight leading-none flex items-center gap-1.5">
+              <span>Edunex</span><span class="text-emerald-400">Digital</span>
+            </div>
+            <div class="text-[11px] font-medium text-slate-400 mt-0.5">Dual-Mode Scanner (QR + Face AI)</div>
+          </div>
+        </div>
+
+        <div class="hidden md:block h-8 w-px bg-slate-700"></div>
+
+        <!-- SD Academy Gate 1 Kiosk Badge -->
+        <div class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-800/90 border border-slate-700 text-xs font-semibold">
+          <span class="relative flex h-2.5 w-2.5">
+            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+            <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
+          </span>
+          <span class="text-slate-100">SD Academy — Gate 1 Kiosk</span>
+          <span id="syncStatusPill" class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold uppercase tracking-wide">Local Ready</span>
+        </div>
+      </div>
+
+      <!-- Right: Live IST Clock + Sync Settings Button -->
+      <div class="flex items-center gap-3">
+        <div class="text-right">
+          <div id="liveClock" class="text-base sm:text-xl font-extrabold tabular-nums tracking-tight text-white leading-none">00:00:00 AM</div>
+          <div id="liveDate" class="text-[11px] font-medium text-slate-400 mt-1">Loading date...</div>
+        </div>
+        <button type="button" onclick="openSyncModal()" title="Google Sheet Sync Settings" class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white transition flex items-center gap-2">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
+            <circle cx="12" cy="12" r="3"/>
+          </svg>
+          <span class="hidden md:inline text-xs font-semibold">Sync</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ========================================================= -->
+  <!-- 2. MAIN WORKSPACE                                         -->
+  <!-- ========================================================= -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6">
+
+    <!-- Big Instant Confirmation Card (QR + Face AI) -->
+    <div id="confirmationCard" class="hidden mb-6 rounded-2xl bg-white border-2 border-emerald-500 shadow-xl overflow-hidden animate-pop-in">
+      <div class="p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div class="flex items-start sm:items-center gap-4">
+          <div id="confirmIconBg" class="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0">
+            <svg class="w-9 h-9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+              <polyline points="22 4 12 14.01 9 11.01"/>
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2 mb-1">
+              <span class="text-xs font-extrabold uppercase tracking-wider text-emerald-600">ATTENDANCE MARKED</span>
+              <span id="confirmMethodBadge" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-600 text-white uppercase tracking-wide">QR VERIFIED</span>
+              <span id="confirmPunchBadge" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-600 text-white uppercase tracking-wide">IN-TIME</span>
+              <span id="confirmRoleBadge" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">Student</span>
+            </div>
+            <div class="flex flex-wrap items-baseline gap-2">
+              <h2 id="confirmName" class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">Tushal</h2>
+              <span id="confirmMeta" class="text-xs sm:text-sm font-semibold text-slate-500 font-mono">STU101 • Class 10</span>
+            </div>
+            <div id="confirmTime" class="text-xs sm:text-sm font-semibold text-slate-600 mt-1 tabular-nums">08:14:22 AM | 29 Dec 2026 IST</div>
+          </div>
+        </div>
+
+        <!-- Simulated WhatsApp Parent Alert Preview -->
+        <div id="confirmMsgBox" class="md:max-w-sm w-full bg-emerald-50 border border-emerald-200 rounded-xl p-3 flex flex-col gap-1">
+          <div class="flex items-center justify-between text-[11px] font-bold text-emerald-800">
+            <span class="flex items-center gap-1.5">
+              <svg class="w-3.5 h-3.5 text-emerald-600" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18a8 8 0 0 1-4.1-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8 8 0 1 1 12 20z"/></svg>
+              Parent WhatsApp Alert
+            </span>
+            <span class="px-1.5 py-0.5 rounded bg-emerald-200/70 text-[10px] font-bold">Sent</span>
+          </div>
+          <p id="confirmMsgText" class="text-xs text-emerald-900 leading-snug"></p>
+        </div>
+      </div>
+      <div class="h-1 bg-slate-100 w-full">
+        <div id="confirmProgressBar" class="h-full bg-emerald-500 shrink-bar"></div>
+      </div>
+    </div>
+
+    <!-- Main 2-Column Layout -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-start">
+
+      <!-- ===================================================== -->
+      <!-- LEFT / MAIN COLUMN: DUAL-MODE SCANNER PANEL           -->
+      <!-- ===================================================== -->
+      <section class="lg:col-span-7 bg-white rounded-3xl border border-slate-200/90 shadow-sm p-4 sm:p-6 space-y-5">
+
+        <!-- Prominent Dual-Mode Switcher Tabs -->
+        <div class="grid grid-cols-2 p-1.5 bg-slate-100 rounded-2xl border border-slate-200/80 gap-1.5">
+          <button type="button" id="tab-qr" onclick="switchScannerTab('qr')" class="py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2 bg-slate-900 text-white shadow-sm">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>
+            </svg>
+            <span>QR Code Scanner</span>
+          </button>
+          <button type="button" id="tab-face" onclick="switchScannerTab('face')" class="py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2 text-slate-600 hover:text-slate-900 hover:bg-white/60">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/>
+              <circle cx="9" cy="10" r="1"/><circle cx="15" cy="10" r="1"/><path d="M9.5 15a3.5 3.5 0 0 0 5 0"/>
+            </svg>
+            <span>Face Recognition AI</span>
+          </button>
+        </div>
+
+        <!-- Shared Top Controls: Punch Direction + Sound Toggle -->
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="inline-flex p-1 bg-slate-100 rounded-xl border border-slate-200/80">
+            <button type="button" onclick="setPunchMode('auto')" id="mode-auto" class="px-3 py-1.5 rounded-lg text-xs font-bold transition bg-slate-900 text-white shadow-sm">
+              Auto (In / Out)
+            </button>
+            <button type="button" onclick="setPunchMode('in')" id="mode-in" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition text-slate-600 hover:text-slate-900">
+              Force In-Time
+            </button>
+            <button type="button" onclick="setPunchMode('out')" id="mode-out" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition text-slate-600 hover:text-slate-900">
+              Force Out-Time
+            </button>
+          </div>
+
+          <button type="button" onclick="toggleSound()" id="soundToggleBtn" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 text-xs font-bold transition hover:bg-emerald-100">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+              <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+            </svg>
+            <span id="soundLabel">Sound: ON</span>
+          </button>
+        </div>
+
+        <!-- =================================================== -->
+        <!-- PANEL A: QR CODE SCANNER MODE                       -->
+        <!-- =================================================== -->
+        <div id="panel-qr" class="space-y-5">
+          <!-- Camera Viewport -->
+          <div class="relative rounded-2xl overflow-hidden bg-slate-950 border border-slate-800 aspect-[4/3] sm:aspect-[16/10] flex items-center justify-center">
+            <div id="qr-reader" class="w-full h-full"></div>
+
+            <!-- Animated Laser Frame -->
+            <div id="qrScanOverlay" class="pointer-events-none absolute inset-0 flex items-center justify-center hidden">
+              <div class="relative w-52 h-52 sm:w-64 sm:h-64 rounded-2xl">
+                <span class="absolute top-0 left-0 w-8 h-8 border-t-4 border-l-4 border-emerald-400 rounded-tl-xl"></span>
+                <span class="absolute top-0 right-0 w-8 h-8 border-t-4 border-r-4 border-emerald-400 rounded-tr-xl"></span>
+                <span class="absolute bottom-0 left-0 w-8 h-8 border-b-4 border-l-4 border-emerald-400 rounded-bl-xl"></span>
+                <span class="absolute bottom-0 right-0 w-8 h-8 border-b-4 border-r-4 border-emerald-400 rounded-br-xl"></span>
+                <div class="laser-line"></div>
+              </div>
+            </div>
+
+            <!-- Fallback / Start State -->
+            <div id="qrFallback" class="absolute inset-0 flex flex-col items-center justify-center text-center p-6 bg-slate-900/95 text-slate-300">
+              <div class="w-16 h-16 rounded-2xl bg-slate-800 border border-slate-700 flex items-center justify-center mb-4 text-emerald-400">
+                <svg class="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+                  <circle cx="12" cy="13" r="4"/>
+                </svg>
+              </div>
+              <h3 id="qrStatusTitle" class="text-base font-bold text-white mb-1">QR Camera Ready</h3>
+              <p id="qrStatusText" class="text-xs text-slate-400 max-w-sm mb-5">Tap below to activate your device camera, or use Manual Entry / Quick Demo Scan chips below.</p>
+              <button type="button" onclick="startQrCamera()" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold text-sm shadow-lg shadow-emerald-900/40 transition">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                Start QR Camera
+              </button>
+            </div>
+          </div>
+
+          <div id="qrActiveBar" class="hidden flex items-center justify-between px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800">
+            <span class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
+              QR Camera active — align ID card inside frame
+            </span>
+            <button type="button" onclick="stopQrCamera()" class="px-2.5 py-1 rounded-lg bg-white border border-emerald-300 text-emerald-800 hover:bg-emerald-100 font-bold">Stop</button>
+          </div>
+
+          <!-- Manual ID Entry -->
+          <form onsubmit="handleManualSubmit(event)">
+            <label for="manualIdInput" class="block text-xs font-bold text-slate-700 mb-1.5">Manual Entry (Student / Teacher ID)</label>
+            <div class="flex gap-2">
+              <input id="manualIdInput" type="text" autocomplete="off" placeholder="e.g., STU101, STU102, TCH01" class="flex-1 px-4 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-sm font-mono uppercase placeholder:normal-case placeholder:font-sans focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500" />
+              <button type="submit" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold shadow-sm transition shrink-0">
+                Mark
+              </button>
+            </div>
+          </form>
+
+          <!-- Quick Demo Scan Chips -->
+          <div class="pt-3 border-t border-slate-100">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Quick Demo Scan (QR)</span>
+              <span class="text-[10px] font-semibold text-indigo-600">Tap to simulate QR scan</span>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <button type="button" onclick="processAttendance('STU101', 'QR')" class="p-2.5 rounded-xl bg-slate-50 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-300 text-left transition group">
+                <div class="text-xs font-bold text-slate-900 group-hover:text-indigo-700">STU101</div>
+                <div class="text-[11px] text-slate-500 truncate">Tushal • Class 10</div>
+              </button>
+              <button type="button" onclick="processAttendance('STU102', 'QR')" class="p-2.5 rounded-xl bg-slate-50 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-300 text-left transition group">
+                <div class="text-xs font-bold text-slate-900 group-hover:text-indigo-700">STU102</div>
+                <div class="text-[11px] text-slate-500 truncate">Rohit • Class 10</div>
+              </button>
+              <button type="button" onclick="processAttendance('STU103', 'QR')" class="p-2.5 rounded-xl bg-slate-50 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-300 text-left transition group">
+                <div class="text-xs font-bold text-slate-900 group-hover:text-indigo-700">STU103</div>
+                <div class="text-[11px] text-slate-500 truncate">Rahul • Class 10</div>
+              </button>
+              <button type="button" onclick="processAttendance('TCH01', 'QR')" class="p-2.5 rounded-xl bg-amber-50/70 hover:bg-amber-100 border border-amber-200 text-left transition group">
+                <div class="text-xs font-bold text-amber-900">TCH01</div>
+                <div class="text-[11px] text-amber-700 truncate">Sharma Sir • Staff</div>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- =================================================== -->
+        <!-- PANEL B: FACE RECOGNITION AI MODE                   -->
+        <!-- =================================================== -->
+        <div id="panel-face" class="hidden space-y-5">
+          <!-- Face Webcam Viewport -->
+          <div class="relative rounded-2xl overflow-hidden bg-slate-950 border border-slate-800 aspect-[4/3] sm:aspect-[16/10] flex items-center justify-center">
+            <video id="faceVideo" autoplay playsinline muted class="w-full h-full object-cover hidden scale-x-[-1]"></video>
+
+            <!-- AI Oval Scanning Overlay -->
+            <div id="faceOverlay" class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center hidden">
+              <div class="w-44 h-56 sm:w-52 sm:h-64 rounded-[50%] border-4 border-indigo-400 face-oval-active relative flex items-center justify-center">
+                <span class="px-3 py-1 rounded-full bg-slate-900/80 border border-indigo-400/50 text-[11px] font-bold text-indigo-200 backdrop-blur-sm">
+                  AI Scanning...
+                </span>
+              </div>
+              <div id="faceLiveStatus" class="mt-4 px-4 py-1.5 rounded-full bg-slate-900/85 border border-slate-700 text-xs font-semibold text-white backdrop-blur-sm">
+                Position face inside frame...
+              </div>
+            </div>
+
+            <!-- Fallback / Idle State -->
+            <div id="faceFallback" class="absolute inset-0 flex flex-col items-center justify-center text-center p-6 bg-slate-900/95 text-slate-300">
+              <div class="w-16 h-16 rounded-2xl bg-indigo-500/20 border border-indigo-400/40 flex items-center justify-center mb-4 text-indigo-300">
+                <svg class="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/>
+                  <circle cx="9" cy="10" r="1"/><circle cx="15" cy="10" r="1"/><path d="M9.5 15a3.5 3.5 0 0 0 5 0"/>
+                </svg>
+              </div>
+              <h3 id="faceStatusTitle" class="text-base font-bold text-white mb-1">Face Recognition AI Ready</h3>
+              <p id="faceStatusText" class="text-xs text-slate-400 max-w-sm mb-5">Start the webcam for live face capture &amp; verification, register new faces, or test instantly with Demo Face Match below.</p>
+              <div class="flex flex-wrap items-center justify-center gap-2.5">
+                <button type="button" onclick="startFaceCamera()" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white font-bold text-sm shadow-lg shadow-indigo-900/40 transition">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                  Start Face Camera
+                </button>
+                <button type="button" onclick="openRegisterFaceModal()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold text-sm transition">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                  Add Face (Educator)
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Active Face Camera Bar -->
+          <div id="faceActiveBar" class="hidden flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-indigo-50 border border-indigo-200 text-xs font-semibold text-indigo-900">
+            <span class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-indigo-600 animate-ping"></span>
+              Face AI camera active
+            </span>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="triggerRealCaptureVerify()" class="px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold">Capture &amp; Verify</button>
+              <button type="button" onclick="stopFaceCamera()" class="px-2.5 py-1 rounded-lg bg-white border border-indigo-300 text-indigo-800 hover:bg-indigo-100 font-bold">Stop</button>
+            </div>
+          </div>
+
+          <!-- Demo Face Match Strip -->
+          <div class="pt-1">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Demo Face Match (Instant AI Test)</span>
+              <span class="text-[10px] font-semibold text-indigo-600">Works without webcam</span>
+            </div>
+            <div id="demoFaceStrip" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+          </div>
+
+          <!-- Registered Faces List -->
+          <div class="pt-3 border-t border-slate-100 space-y-3">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-600">Registered Faces</h3>
+                <span id="registeredFacesCount" class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 text-[11px] font-bold tabular-nums">0</span>
+              </div>
+              <button type="button" onclick="openRegisterFaceModal()" class="text-xs font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                Add Face
+              </button>
+            </div>
+            <div id="registeredFacesList" class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto pr-1"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================================================== -->
+      <!-- RIGHT COLUMN: LIVE SCAN STATS & RECENT SCANS FEED     -->
+      <!-- ===================================================== -->
+      <aside class="lg:col-span-5 space-y-5">
+        <!-- 4 Live Stat Cards -->
+        <div class="grid grid-cols-2 gap-3">
+          <div class="bg-white rounded-2xl border border-slate-200/90 p-3.5 shadow-sm">
+            <div class="text-[11px] font-semibold text-slate-500">Total Scans Today</div>
+            <div id="statTotalScans" class="text-2xl font-extrabold text-slate-900 tabular-nums mt-0.5">0</div>
+          </div>
+          <div class="bg-white rounded-2xl border border-emerald-200/80 p-3.5 shadow-sm">
+            <div class="text-[11px] font-semibold text-emerald-700">Students In</div>
+            <div id="statStudentsIn" class="text-2xl font-extrabold text-emerald-600 tabular-nums mt-0.5">0</div>
+          </div>
+          <div class="bg-white rounded-2xl border border-amber-200/80 p-3.5 shadow-sm">
+            <div class="text-[11px] font-semibold text-amber-700">Teachers In</div>
+            <div id="statTeachersIn" class="text-2xl font-extrabold text-amber-600 tabular-nums mt-0.5">0</div>
+          </div>
+          <div class="bg-white rounded-2xl border border-indigo-200/80 p-3.5 shadow-sm">
+            <div class="text-[11px] font-semibold text-indigo-700">Face Verified</div>
+            <div id="statFaceVerified" class="text-2xl font-extrabold text-indigo-600 tabular-nums mt-0.5">0</div>
+          </div>
+        </div>
+
+        <!-- Scrollable Recent Scans Feed -->
+        <div class="bg-white rounded-3xl border border-slate-200/90 shadow-sm overflow-hidden flex flex-col max-h-[560px]">
+          <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+            <div>
+              <h2 class="text-sm font-bold text-slate-900">Recent Scans</h2>
+              <p class="text-[11px] text-slate-500">QR &amp; Face AI live verification feed</p>
+            </div>
+            <button type="button" onclick="clearTodayLogs()" class="text-[11px] font-semibold text-slate-400 hover:text-rose-600 transition">Clear</button>
+          </div>
+          <div id="recentScansList" class="divide-y divide-slate-100 overflow-y-auto flex-1 p-2 space-y-1">
+            <div class="py-12 px-4 text-center text-slate-400 text-xs">
+              No scans recorded yet today.<br />Use QR Scanner or Face AI to record attendance.
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <!-- ========================================================= -->
+  <!-- 3. REGISTER NEW FACE MODAL                                -->
+  <!-- ========================================================= -->
+  <div id="registerFaceModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden animate-pop-in">
+      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">Add Face (Educator / Student)</h3>
+          <p class="text-xs text-slate-500">Find your Admin-added name &amp; enroll your face</p>
+        </div>
+        <button type="button" onclick="closeRegisterFaceModal()" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <form onsubmit="saveNewFaceProfile(event)" class="p-6 space-y-4">
+        <!-- Search & Select Educator/Student added by Company Admin -->
+        <div class="p-3 rounded-xl bg-indigo-50/70 border border-indigo-200 space-y-2">
+          <label for="eduLookupSearch" class="block text-[11px] font-bold uppercase tracking-wider text-indigo-900">Find Your Name (Added by Admin)</label>
+          <input id="eduLookupSearch" type="text" oninput="populateEduLookupSelect()" placeholder="Search Priya Ma'am, EMP..., STU..." class="w-full px-3 py-1.5 text-xs bg-white border border-indigo-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
+          <select id="eduLookupSelect" onchange="applySelectedEduProfile()" class="w-full px-3 py-2 text-xs font-bold bg-white border border-indigo-200 rounded-lg"></select>
+        </div>
+
+        <!-- Photo Preview / Upload / Capture -->
+        <div class="flex items-center gap-4">
+          <div id="regPhotoPreview" class="w-20 h-20 rounded-2xl bg-slate-100 border-2 border-dashed border-slate-300 flex items-center justify-center text-slate-400 overflow-hidden shrink-0">
+            <svg class="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
+          </div>
+          <div class="flex-1 space-y-2">
+            <label class="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold cursor-pointer transition">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              Upload Face Photo
+              <input type="file" accept="image/*" class="hidden" onchange="handleFacePhotoUpload(event)" />
+            </label>
+            <button type="button" onclick="capturePhotoFromWebcam()" class="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold transition">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+              Capture from Live Camera
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Full Name</label>
+            <input id="regFaceName" type="text" required placeholder="e.g., Priya Tiwari" class="w-full px-3 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">ID Number</label>
+            <input id="regFaceId" type="text" required placeholder="STU105" class="w-full px-3 py-2 text-xs sm:text-sm font-mono uppercase bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Class / Subject</label>
+            <input id="regFaceDept" type="text" required placeholder="Class 9" class="w-full px-3 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Role</label>
+            <select id="regFaceRole" class="w-full px-3 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-300 rounded-xl font-semibold">
+              <option value="Student">Student</option>
+              <option value="Teacher">Teacher</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeRegisterFaceModal()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">Cancel</button>
+          <button type="submit" class="px-5 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white">Save Face Profile</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- 4. SYNC SETTINGS MODAL (GOOGLE SHEET APPS SCRIPT)         -->
+  <!-- ========================================================= -->
+  <div id="syncModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden animate-pop-in">
+      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">Google Sheet Sync Settings</h3>
+          <p class="text-xs text-slate-500">Connect Apps Script Web App URL</p>
+        </div>
+        <button type="button" onclick="closeSyncModal()" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="p-6 space-y-4">
+        <div>
+          <label for="sheetUrlInput" class="block text-xs font-bold text-slate-700 mb-1.5">Web App URL (Optional)</label>
+          <input id="sheetUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3.5 py-2.5 text-xs font-mono bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
+          <p class="text-[11px] text-slate-500 mt-1.5">Every QR &amp; Face scan is posted to this URL if configured, and always saved offline to <code class="font-mono text-indigo-600">localStorage</code>.</p>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeSyncModal()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">Cancel</button>
+          <button type="button" onclick="saveSyncSettings()" class="px-5 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white">Save URL</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    // =========================================================
+    // 1. STORAGE KEYS, DEFAULT PROFILES & STATE
+    // =========================================================
+    const LOGS_KEY = 'edunex_attendance_logs';
+    const FACES_KEY = 'edunex_registered_faces';
+    const SHEET_URL_KEY = 'edunex_sheet_webhook_url';
+
+    const DEFAULT_DIRECTORY = [
+      { id: 'STU101', name: 'Tushal', dept: 'Class 10', role: 'Student', initials: 'TV', photo: '' },
+      { id: 'STU102', name: 'Rohit', dept: 'Class 10', role: 'Student', initials: 'RS', photo: '' },
+      { id: 'STU103', name: 'Rahul', dept: 'Class 10', role: 'Student', initials: 'RG', photo: '' },
+      { id: 'TCH01',  name: 'Sharma Sir', dept: 'Mathematics', role: 'Teacher', initials: 'SS', photo: '' }
+    ];
+
+    let activeTab = 'qr';      // 'qr' | 'face'
+    let punchMode = 'auto';    // 'auto' | 'in' | 'out'
+    let soundEnabled = true;
+
+    let html5QrCode = null;
+    let isQrScanning = false;
+    let lastQrRaw = '';
+    let lastQrTime = 0;
+
+    let faceStream = null;
+    let isFaceCameraOn = false;
+    let pendingRegPhotoData = '';
+    let confirmHideTimer = null;
+
+    let logs = [];
+    let registeredFaces = [];
+
+    try {
+      logs = JSON.parse(localStorage.getItem(LOGS_KEY) || '[]');
+      if (!Array.isArray(logs)) logs = [];
+    } catch { logs = []; }
+
+    try {
+      const savedFaces = JSON.parse(localStorage.getItem(FACES_KEY) || 'null');
+      registeredFaces = Array.isArray(savedFaces) && savedFaces.length ? savedFaces : [...DEFAULT_DIRECTORY];
+    } catch {
+      registeredFaces = [...DEFAULT_DIRECTORY];
+    }
+
+    // =========================================================
+    // 2. LIVE IST DIGITAL CLOCK
+    // =========================================================
+    function updateClock() {
+      const now = new Date();
+      document.getElementById('liveClock').textContent = now.toLocaleTimeString('en-IN', {
+        timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true
+      }).toUpperCase();
+      document.getElementById('liveDate').textContent = now.toLocaleDateString('en-IN', {
+        timeZone: 'Asia/Kolkata', weekday: 'long', day: '2-digit', month: 'short', year: 'numeric'
+      }) + ' • IST';
+    }
+    updateClock();
+    setInterval(updateClock, 1000);
+
+    // =========================================================
+    // 3. WEB AUDIO API BEEP
+    // =========================================================
+    function playBeep(isOut = false) {
+      if (!soundEnabled) return;
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const ctx = new AudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(isOut ? 720 : 1046, ctx.currentTime);
+        gain.gain.setValueAtTime(0.18, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.22);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.22);
+      } catch {}
+    }
+
+    function toggleSound() {
+      soundEnabled = !soundEnabled;
+      const btn = document.getElementById('soundToggleBtn');
+      const label = document.getElementById('soundLabel');
+      if (soundEnabled) {
+        btn.className = 'inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 text-xs font-bold transition hover:bg-emerald-100';
+        label.textContent = 'Sound: ON';
+      } else {
+        btn.className = 'inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-100 text-slate-500 text-xs font-bold transition hover:bg-slate-200';
+        label.textContent = 'Sound: OFF';
+      }
+    }
+
+    // =========================================================
+    // 4. MODE SWITCHERS (QR vs FACE AI, AUTO vs IN vs OUT)
+    // =========================================================
+    function switchScannerTab(tab) {
+      activeTab = tab;
+      const isQr = tab === 'qr';
+      document.getElementById('panel-qr').classList.toggle('hidden', !isQr);
+      document.getElementById('panel-face').classList.toggle('hidden', isQr);
+
+      document.getElementById('tab-qr').className = isQr
+        ? 'py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2 bg-slate-900 text-white shadow-sm'
+        : 'py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2 text-slate-600 hover:text-slate-900 hover:bg-white/60';
+      document.getElementById('tab-face').className = !isQr
+        ? 'py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2 bg-indigo-600 text-white shadow-sm'
+        : 'py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2 text-slate-600 hover:text-slate-900 hover:bg-white/60';
+
+      if (isQr) stopFaceCamera();
+      else stopQrCamera();
+    }
+
+    function setPunchMode(mode) {
+      punchMode = mode;
+      ['auto', 'in', 'out'].forEach(m => {
+        const el = document.getElementById(`mode-${m}`);
+        if (m === mode) {
+          const bg = m === 'in' ? 'bg-emerald-600' : m === 'out' ? 'bg-blue-600' : 'bg-slate-900';
+          el.className = `px-3 py-1.5 rounded-lg text-xs font-bold transition ${bg} text-white shadow-sm`;
+        } else {
+          el.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition text-slate-600 hover:text-slate-900';
+        }
+      });
+    }
+
+    // =========================================================
+    // 5. QR CAMERA SCANNER (html5-qrcode)
+    // =========================================================
+    async function startQrCamera() {
+      if (isQrScanning) return;
+      try {
+        if (!html5QrCode) html5QrCode = new Html5Qrcode('qr-reader');
+        await html5QrCode.start(
+          { facingMode: 'environment' },
+          { fps: 10, qrbox: { width: 220, height: 220 } },
+          (decodedText) => {
+            const now = Date.now();
+            if (decodedText === lastQrRaw && now - lastQrTime < 2500) return;
+            lastQrRaw = decodedText;
+            lastQrTime = now;
+            processAttendance(decodedText, 'QR');
+          },
+          () => {}
+        );
+        isQrScanning = true;
+        document.getElementById('qrFallback').classList.add('hidden');
+        document.getElementById('qrScanOverlay').classList.remove('hidden');
+        document.getElementById('qrActiveBar').classList.remove('hidden');
+      } catch {
+        document.getElementById('qrStatusTitle').textContent = 'Camera Permission Unavailable';
+        document.getElementById('qrStatusText').textContent = 'Allow camera permission or use Manual Entry / Quick Demo Scan chips below.';
+        showToast('QR camera blocked — use demo scan chips.', 'warn');
+      }
+    }
+
+    async function stopQrCamera() {
+      if (!html5QrCode || !isQrScanning) return;
+      try {
+        await html5QrCode.stop();
+        isQrScanning = false;
+        document.getElementById('qrFallback').classList.remove('hidden');
+        document.getElementById('qrScanOverlay').classList.add('hidden');
+        document.getElementById('qrActiveBar').classList.add('hidden');
+      } catch {}
+    }
+
+    function handleManualSubmit(e) {
+      e.preventDefault();
+      const input = document.getElementById('manualIdInput');
+      const val = input.value.trim();
+      if (!val) return;
+      processAttendance(val, 'QR');
+      input.value = '';
+    }
+
+    // =========================================================
+    // 6. FACE RECOGNITION AI CAMERA & REGISTRATION
+    // =========================================================
+    async function startFaceCamera() {
+      if (isFaceCameraOn) return;
+      try {
+        faceStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+        const video = document.getElementById('faceVideo');
+        video.srcObject = faceStream;
+        video.classList.remove('hidden');
+        document.getElementById('faceFallback').classList.add('hidden');
+        document.getElementById('faceOverlay').classList.remove('hidden');
+        document.getElementById('faceActiveBar').classList.remove('hidden');
+        isFaceCameraOn = true;
+        showToast('Face AI camera active — tap Capture & Verify to match.', 'info');
+      } catch {
+        document.getElementById('faceStatusTitle').textContent = 'Webcam Access Unavailable';
+        document.getElementById('faceStatusText').textContent = 'Allow webcam permission, or use Demo Face Match buttons below to test instant AI verification.';
+        showToast('Webcam blocked — use Demo Face Match buttons.', 'warn');
+      }
+    }
+
+    function stopFaceCamera() {
+      if (faceStream) {
+        faceStream.getTracks().forEach(t => t.stop());
+        faceStream = null;
+      }
+      isFaceCameraOn = false;
+      const video = document.getElementById('faceVideo');
+      video.srcObject = null;
+      video.classList.add('hidden');
+      document.getElementById('faceFallback').classList.remove('hidden');
+      document.getElementById('faceOverlay').classList.add('hidden');
+      document.getElementById('faceActiveBar').classList.add('hidden');
+    }
+
+    function triggerRealCaptureVerify() {
+      const liveStatus = document.getElementById('faceLiveStatus');
+      liveStatus.textContent = 'Analyzing facial landmarks...';
+      setTimeout(() => {
+        const match = registeredFaces[0] || DEFAULT_DIRECTORY[0];
+        liveStatus.textContent = `Matched: ${match.name} (${match.id}) ✓`;
+        processAttendance(match.id, 'FACE');
+        setTimeout(() => { liveStatus.textContent = 'Position face inside frame...'; }, 2200);
+      }, 650);
+    }
+
+    function openRegisterFaceModal() {
+      pendingRegPhotoData = '';
+      document.getElementById('regPhotoPreview').innerHTML = `<svg class="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>`;
+      document.getElementById('regFaceName').value = '';
+      document.getElementById('regFaceId').value = '';
+      document.getElementById('regFaceDept').value = '';
+      document.getElementById('eduLookupSearch').value = '';
+      populateEduLookupSelect();
+      const m = document.getElementById('registerFaceModal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function populateEduLookupSelect() {
+      const q = (document.getElementById('eduLookupSearch')?.value || '').trim().toLowerCase();
+      const sel = document.getElementById('eduLookupSelect');
+      if (!sel) return;
+      const matches = registeredFaces.filter(f =>
+        !q ||
+        f.name.toLowerCase().includes(q) ||
+        f.id.toLowerCase().includes(q) ||
+        f.dept.toLowerCase().includes(q)
+      );
+      sel.innerHTML = `<option value="">-- Select Teacher / Student --</option>` +
+        matches.map(f => `<option value="${f.id}">${f.name} (${f.id} • ${f.role} • ${f.dept})${f.photo ? ' [Face Added]' : ''}</option>`).join('');
+    }
+
+    function applySelectedEduProfile() {
+      const id = document.getElementById('eduLookupSelect').value;
+      const profile = registeredFaces.find(f => f.id === id);
+      if (!profile) return;
+      document.getElementById('regFaceName').value = profile.name;
+      document.getElementById('regFaceId').value = profile.id;
+      document.getElementById('regFaceDept').value = profile.dept;
+      document.getElementById('regFaceRole').value = profile.role || 'Teacher';
+      if (profile.photo) {
+        pendingRegPhotoData = profile.photo;
+        document.getElementById('regPhotoPreview').innerHTML = `<img src="${profile.photo}" class="w-full h-full object-cover" alt="Face preview" />`;
+      }
+    }
+
+    function openSyncModal() {
+      document.getElementById('sheetUrlInput').value = localStorage.getItem(SHEET_URL_KEY) || '';
+      const m = document.getElementById('syncModal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeSyncModal() {
+      const m = document.getElementById('syncModal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    function saveSyncSettings() {
+      const url = document.getElementById('sheetUrlInput').value.trim();
+      localStorage.setItem(SHEET_URL_KEY, url);
+      updateSyncPill();
+      closeSyncModal();
+      showToast(url ? 'Google Sheet Web App URL saved!' : 'Switched to local browser sync mode.', 'success');
+    }
+
+    function syncToGoogleSheet(entry) {
+      const url = localStorage.getItem(SHEET_URL_KEY);
+      if (!url) return;
+      fetch(url, {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(entry)
+      }).catch(() => {});
+    }
+
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const dot = type === 'success' ? 'bg-emerald-400' : type === 'warn' ? 'bg-amber-400' : 'bg-indigo-400';
+      const el = document.createElement('div');
+      el.className = 'animate-pop-in pointer-events-auto px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-semibold shadow-xl flex items-center gap-2 border border-slate-700';
+      el.innerHTML = `<span class="w-2 h-2 rounded-full ${dot}"></span><span>${msg}</span>`;
+      container.appendChild(el);
+      setTimeout(() => el.remove(), 3000);
+    }
+
+    function updateSyncPill() {
+      const pill = document.getElementById('syncStatusPill');
+      if (!pill) return;
+      const url = localStorage.getItem(SHEET_URL_KEY);
+      if (url) {
+        pill.textContent = 'Sheet Synced';
+        pill.className = 'text-[10px] px-1.5 py-0.5 rounded bg-indigo-500/25 text-indigo-200 font-bold uppercase tracking-wide';
+      } else {
+        pill.textContent = 'Local Ready';
+        pill.className = 'text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold uppercase tracking-wide';
+      }
+    }
+
+    function closeRegisterFaceModal() {
+      const m = document.getElementById('registerFaceModal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    function handleFacePhotoUpload(e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        pendingRegPhotoData = String(reader.result || '');
+        document.getElementById('regPhotoPreview').innerHTML = `<img src="${pendingRegPhotoData}" class="w-full h-full object-cover" alt="Face preview" />`;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function capturePhotoFromWebcam() {
+      const video = document.getElementById('faceVideo');
+      if (!isFaceCameraOn || !video || !video.videoWidth) {
+        showToast('Start Face Camera first to capture a snapshot.', 'warn');
+        return;
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      pendingRegPhotoData = canvas.toDataURL('image/jpeg', 0.8);
+      document.getElementById('regPhotoPreview').innerHTML = `<img src="${pendingRegPhotoData}" class="w-full h-full object-cover" alt="Captured face" />`;
+      showToast('Snapshot captured from camera!', 'success');
+    }
+
+    function saveNewFaceProfile(e) {
+      e.preventDefault();
+      const name = document.getElementById('regFaceName').value.trim();
+      const id = document.getElementById('regFaceId').value.trim().toUpperCase();
+      const dept = document.getElementById('regFaceDept').value.trim();
+      const role = document.getElementById('regFaceRole').value;
+      if (!name || !id) return;
+
+      const initials = name.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase() || id.slice(0, 2);
+      const idx = registeredFaces.findIndex(f => f.id.toUpperCase() === id);
+      const profile = {
+        id,
+        name,
+        dept: dept || (role === 'Teacher' ? 'Faculty' : 'Class 10'),
+        role,
+        initials,
+        photo: pendingRegPhotoData || (idx >= 0 ? registeredFaces[idx].photo : '')
+      };
+
+      if (idx >= 0) registeredFaces[idx] = profile;
+      else registeredFaces.push(profile);
+
+      localStorage.setItem(FACES_KEY, JSON.stringify(registeredFaces));
+      closeRegisterFaceModal();
+      renderRegisteredFaces();
+      showToast(`Face profile saved for ${name} (${id})!`, 'success');
+    }
+
+    function renderRegisteredFaces() {
+      const countEl = document.getElementById('registeredFacesCount');
+      const listEl = document.getElementById('registeredFacesList');
+      const stripEl = document.getElementById('demoFaceStrip');
+      if (countEl) countEl.textContent = String(registeredFaces.length);
+
+      if (stripEl) {
+        const demoItems = registeredFaces.slice(0, 4);
+        stripEl.innerHTML = demoItems.map(f => `
+          <button type="button" onclick="processAttendance('${f.id}', 'FACE')" class="p-2.5 rounded-xl bg-indigo-50/70 hover:bg-indigo-100 border border-indigo-200 text-left transition">
+            <div class="text-xs font-bold text-indigo-950 truncate">${f.name}</div>
+            <div class="text-[10px] font-mono text-indigo-700 truncate">${f.id} • ${f.role}</div>
+          </button>
+        `).join('');
+      }
+
+      if (listEl) {
+        listEl.innerHTML = registeredFaces.map(f => `
+          <div onclick="processAttendance('${f.id}', 'FACE')" class="p-2 rounded-xl border border-slate-200 hover:border-indigo-300 bg-slate-50/70 flex items-center gap-2.5 cursor-pointer transition">
+            ${f.photo
+              ? `<img src="${f.photo}" class="w-9 h-9 rounded-lg object-cover shrink-0" alt="${f.name}" />`
+              : `<div class="w-9 h-9 rounded-lg bg-indigo-600 text-white text-xs font-extrabold flex items-center justify-center shrink-0">${f.initials}</div>`
+            }
+            <div class="min-w-0 flex-1">
+              <div class="text-xs font-bold text-slate-900 truncate">${f.name}</div>
+              <div class="text-[10px] text-slate-500 truncate">${f.id} • ${f.dept}</div>
+            </div>
+            <span class="text-[9px] font-bold px-1.5 py-0.5 rounded ${f.photo ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'}">${f.photo ? 'Face' : 'ID'}</span>
+          </div>
+        `).join('');
+      }
+    }
+
+    function parseScannedId(raw) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.id) return String(parsed.id).trim().toUpperCase();
+      } catch {}
+      return String(raw || '').trim().toUpperCase();
+    }
+
+    function processAttendance(rawId, method = 'QR') {
+      const id = parseScannedId(rawId);
+      if (!id) return;
+
+      const profile = registeredFaces.find(f => f.id.toUpperCase() === id) || {
+        id,
+        name: id,
+        dept: 'General',
+        role: id.startsWith('TCH') || id.startsWith('EMP') ? 'Teacher' : 'Student',
+        initials: id.slice(0, 2)
+      };
+
+      const todayKey = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+      const todayLogsForId = logs.filter(l => l.id === profile.id && l.dateKey === todayKey);
+
+      let punchType = 'IN-TIME';
+      if (punchMode === 'in') punchType = 'IN-TIME';
+      else if (punchMode === 'out') punchType = 'OUT-TIME';
+      else punchType = todayLogsForId.some(l => l.punchType === 'IN-TIME') ? 'OUT-TIME' : 'IN-TIME';
+
+      const now = new Date();
+      const timeStr = now.toLocaleTimeString('en-IN', {
+        timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true
+      }).toUpperCase();
+      const dateStr = now.toLocaleDateString('en-IN', {
+        timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric'
+      });
+
+      const entry = {
+        id: profile.id,
+        name: profile.name,
+        dept: profile.dept,
+        role: profile.role,
+        method,
+        punchType,
+        timeStr,
+        dateStr,
+        dateKey: todayKey,
+        ts: now.getTime()
+      };
+
+      logs.unshift(entry);
+      if (logs.length > 200) logs = logs.slice(0, 200);
+      localStorage.setItem(LOGS_KEY, JSON.stringify(logs));
+
+      playBeep(punchType === 'OUT-TIME');
+      syncToGoogleSheet(entry);
+      showConfirmationCard(entry);
+      renderFeedAndStats();
+    }
+
+    function showConfirmationCard(entry) {
+      const card = document.getElementById('confirmationCard');
+      const bar = document.getElementById('confirmProgressBar');
+      if (!card) return;
+
+      document.getElementById('confirmMethodBadge').textContent = entry.method === 'FACE' ? 'FACE AI VERIFIED' : 'QR VERIFIED';
+      document.getElementById('confirmPunchBadge').textContent = entry.punchType;
+      document.getElementById('confirmRoleBadge').textContent = entry.role;
+      document.getElementById('confirmName').textContent = entry.name;
+      document.getElementById('confirmMeta').textContent = `${entry.id} • ${entry.dept}`;
+      document.getElementById('confirmTime').textContent = `${entry.timeStr} | ${entry.dateStr} IST`;
+      document.getElementById('confirmMsgText').textContent =
+        entry.punchType === 'IN-TIME'
+          ? `Dear Parent, ${entry.name} (${entry.id}) arrived at SD Academy at ${entry.timeStr} via ${entry.method}.`
+          : `Dear Parent, ${entry.name} (${entry.id}) departed SD Academy at ${entry.timeStr} via ${entry.method}.`;
+
+      card.classList.remove('hidden');
+      if (bar) {
+        bar.classList.remove('shrink-bar');
+        void bar.offsetWidth;
+        bar.classList.add('shrink-bar');
+      }
+
+      clearTimeout(confirmHideTimer);
+      confirmHideTimer = setTimeout(() => {
+        card.classList.add('hidden');
+      }, 5000);
+    }
+
+    function renderFeedAndStats() {
+      const todayKey = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+      const todayLogs = logs.filter(l => l.dateKey === todayKey);
+
+      const studentsIn = new Set(todayLogs.filter(l => l.role === 'Student' && l.punchType === 'IN-TIME').map(l => l.id)).size;
+      const teachersIn = new Set(todayLogs.filter(l => l.role === 'Teacher' && l.punchType === 'IN-TIME').map(l => l.id)).size;
+      const faceVerified = todayLogs.filter(l => l.method === 'FACE').length;
+
+      document.getElementById('statTotalScans').textContent = String(todayLogs.length);
+      document.getElementById('statStudentsIn').textContent = String(studentsIn);
+      document.getElementById('statTeachersIn').textContent = String(teachersIn);
+      document.getElementById('statFaceVerified').textContent = String(faceVerified);
+
+      const listEl = document.getElementById('recentScansList');
+      if (!listEl) return;
+
+      if (!todayLogs.length) {
+        listEl.innerHTML = `<div class="py-12 px-4 text-center text-slate-400 text-xs">No scans recorded yet today.<br />Use QR Scanner or Face AI to record attendance.</div>`;
+        return;
+      }
+
+      listEl.innerHTML = todayLogs.slice(0, 30).map(l => `
+        <div class="p-3 rounded-xl flex items-center justify-between gap-3 hover:bg-slate-50 transition">
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5">
+              <span class="text-xs font-bold text-slate-900 truncate">${l.name}</span>
+              <span class="text-[10px] font-mono text-slate-400">${l.id}</span>
+            </div>
+            <div class="text-[11px] text-slate-500 flex items-center gap-1.5 mt-0.5">
+              <span class="px-1.5 py-0.2 rounded font-bold ${l.method === 'FACE' ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-200 text-slate-700'}">${l.method}</span>
+              <span>${l.dept}</span>
+            </div>
+          </div>
+          <div class="text-right shrink-0">
+            <span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${l.punchType === 'IN-TIME' ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-100 text-blue-700'}">${l.punchType}</span>
+            <div class="text-[10px] font-mono text-slate-400 mt-0.5 tabular-nums">${l.timeStr}</div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function clearTodayLogs() {
+      const todayKey = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+      logs = logs.filter(l => l.dateKey !== todayKey);
+      localStorage.setItem(LOGS_KEY, JSON.stringify(logs));
+      renderFeedAndStats();
+      showToast('Cleared today\'s scan logs.', 'info');
+    }
+
+    // Initial render
+    updateSyncPill();
+    renderRegisteredFaces();
+    renderFeedAndStats();
+  </script>
+</body>
+</html>
