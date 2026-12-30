@@ -750,33 +750,47 @@
       document.getElementById('loginError').classList.add('hidden');
     }
 
-    function handleLogin(e) {
-      e.preventDefault();
-      const u = document.getElementById('loginUsername').value.trim();
-      const p = document.getElementById('loginPassword').value.trim();
-      const errBox = document.getElementById('loginError');
+    async function handleLogin(e) {
+  e.preventDefault();
+  const email = document.getElementById('loginUsername').value.trim();
+  const password = document.getElementById('loginPassword').value.trim();
+  const errBox = document.getElementById('loginError');
+  errBox.classList.add('hidden');
 
-      if (loginRole === 'admin') {
-        if (u === 'admin' && p === 'edunex2026') {
-          session = { role: 'admin' };
-          openAppShell('admin-overview');
-          showToast('Welcome back, Edunex Company Admin!', 'success');
-          return;
-        }
-      } else {
-        const sch = db.schools.find(s => s.username.toLowerCase() === u.toLowerCase() && s.password === p);
-        if (sch) {
-          session = { role: 'school', schoolId: sch.id };
-          ttSelectedClass = sch.classes[0] || 'Class 6';
-          ttSelectedTeacherId = sch.teachers[0]?.id || '';
-          openAppShell('timetable');
-          showToast(`Logged in to ${sch.name} portal`, 'success');
-          return;
-        }
-      }
-      errBox.textContent = 'Invalid username or password. Use the quick-fill demo buttons below.';
-      errBox.classList.remove('hidden');
+  try {
+    const res = await fetch('https://edunex-saas.onrender.com/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password })
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.token) {
+      throw new Error(data.error || data.message || 'Invalid email or password.');
     }
+
+    const user = data.user || {};
+    localStorage.setItem('edunex_token', data.token);
+    localStorage.setItem('edunex_user', JSON.stringify(user));
+
+    if (user.school_id !== null && user.school_id !== undefined) {
+      localStorage.setItem('EDUNEX_SCHOOL_ID', String(user.school_id));
+      session = { role: 'school', schoolId: user.school_id };
+      ttSelectedClass = 'Class 6';
+      ttSelectedTeacherId = '';
+      openAppShell('timetable');
+      showToast(`Logged in to ${user.school_name || 'school'} portal`, 'success');
+    } else {
+      localStorage.removeItem('EDUNEX_SCHOOL_ID');
+      session = { role: 'admin' };
+      openAppShell('admin-overview');
+      showToast('Welcome back, Edunex Company Admin!', 'success');
+    }
+  } catch (err) {
+    errBox.textContent = err.message || 'Login failed. Please try again.';
+    errBox.classList.remove('hidden');
+  }
+}
 
     function openEducatorQuickView() {
       const schId = document.getElementById('eduSchoolSelect').value;
@@ -1796,13 +1810,55 @@
       document.getElementById('printDate').textContent = `Printed: ${new Date().toLocaleDateString('en-IN')}`;
       window.print();
     }
+function getIstDateDefault() {
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) || '2026-12-30';
+}
 
+async function fetchAttendanceForDate(dateStr) {
+  const token = localStorage.getItem('edunex_token') || '';
+  if (!token) {
+    throw new Error('AUTH_REQUIRED');
+  }
+
+  const res = await fetch(
+    `https://edunex-saas.onrender.com/api/attendance?date=${encodeURIComponent(dateStr)}`,
+    {
+      headers: { Authorization: `Bearer ${token}` }
+    }
+  );
+
+  if (res.status === 401) {
+    localStorage.removeItem('edunex_token');
+    localStorage.removeItem('edunex_user');
+    localStorage.removeItem('EDUNEX_SCHOOL_ID');
+    throw new Error('AUTH_REQUIRED');
+  }
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || data.message || `Failed to load attendance (${res.status})`);
+  }
+
+  return Array.isArray(data) ? data : (data.records || data.attendance || []);
+}
     // =========================================================
     // 6. ATTENDANCE, REPORTS & QR SCANNER (SCHOOL PANEL)
     // =========================================================
-    function renderAttendance() {
+    async function renderAttendance() {
       const sch = getActiveSchool();
       if (!sch) return;
+      const selectedDate = window.attendanceDate || '2026-12-30';
+let records = [];
+let loadError = '';
+try {
+  records = await fetchAttendanceForDate(selectedDate);
+} catch (err) {
+  if (err.message === 'AUTH_REQUIRED') {
+    if (typeof logout === 'function') logout();
+    return;
+  }
+  loadError = err.message || 'Failed to load attendance.';
+}
       const tabs = `
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div class="inline-flex p-1 bg-slate-200/70 rounded-2xl">
@@ -1814,33 +1870,47 @@
       `;
 
       if (attendanceSubTab === 'student') {
-        const classes = ['All', ...new Set(sch.students.map(s => s.className))];
-        const filtered = sch.students.filter(s => (stuClassFilter === 'All' || s.className === stuClassFilter) && (!stuSearch || s.name.toLowerCase().includes(stuSearch.toLowerCase()) || s.id.toLowerCase().includes(stuSearch.toLowerCase())));
-        document.getElementById('viewRoot').innerHTML = `
-          ${tabs}
-          <section class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-            <div class="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
-              <div class="flex flex-wrap gap-2">
-                <select onchange="stuClassFilter=this.value; renderAttendance();" class="px-3 py-2 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl">${classes.map(c => `<option value="${c}" ${stuClassFilter === c ? 'selected' : ''}>${c === 'All' ? 'All Classes' : c}</option>`).join('')}</select>
-                <input type="text" value="${stuSearch}" oninput="stuSearch=this.value; renderAttendance();" placeholder="Search student..." class="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl" />
-              </div>
-              <span class="text-xs font-bold text-slate-600">Total: ${filtered.length}</span>
-            </div>
-            <div class="overflow-x-auto">
-              <table class="w-full text-left border-collapse">
-                <thead class="bg-slate-50 text-[11px] font-semibold uppercase text-slate-500 border-b"><tr><th class="px-4 py-3">ID</th><th class="px-4 py-3">Name</th><th class="px-4 py-3">Class</th><th class="px-4 py-3 text-center">Status</th><th class="px-4 py-3">In / Out</th><th class="px-4 py-3 text-right">Action</th></tr></thead>
-                <tbody class="divide-y divide-slate-100 text-xs">
-                  ${filtered.map(s => `
-                    <tr><td class="px-4 py-3 font-mono font-semibold text-indigo-700">${s.id}</td><td class="px-4 py-3 font-bold">${s.name}</td><td class="px-4 py-3">${s.className}</td>
-                    <td class="px-4 py-3 text-center"><button onclick="toggleStuPA('${s.id}')" class="px-3 py-1 rounded-lg font-bold ${s.status === 'P' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">${s.status}</button></td>
-                    <td class="px-4 py-3 font-mono">${s.inTime || '—'} / ${s.outTime || '—'}</td>
-                    <td class="px-4 py-3 text-right"><button onclick="punchStuOut('${s.id}')" class="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 font-semibold">Mark Out</button></td></tr>
-                  `).join('')}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        `;
+        if (attendanceSubTab === 'student') {
+  const rowsHtml = loadError
+    ? `<tr><td colspan="4" class="px-4 py-6 text-center text-rose-600 font-medium">${loadError}</td></tr>`
+    : records.length === 0
+      ? `<tr><td colspan="4" class="px-4 py-6 text-center text-slate-500">No attendance records for this date</td></tr>`
+      : records.map(r => `
+          <tr>
+            <td class="px-4 py-3 font-mono font-semibold text-indigo-700">${r.student_id || r.id || ''}</td>
+            <td class="px-4 py-3 font-bold">${r.name || r.student_name || '—'}</td>
+            <td class="px-4 py-3 text-slate-600">${r.punch_type || r.status || 'IN-TIME'}</td>
+            <td class="px-4 py-3 text-slate-500">${r.time || r.marked_at || '—'}</td>
+          </tr>
+        `).join('');
+
+  document.getElementById('viewRoot').innerHTML = `
+    ${tabs}
+    <section class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden mt-4">
+      <div class="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap gap-2">
+          <input type="date" value="${selectedDate}" onchange="window.attendanceDate = this.value; renderAttendance();" class="px-3 py-2 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl" />
+          <input type="text" value="${stuSearch}" oninput="stuSearch=this.value; renderAttendance();" placeholder="Search student" class="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl" />
+        </div>
+        <span class="text-xs font-bold text-slate-600">Total: ${records.length}</span>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead class="bg-slate-50 text-[11px] font-semibold uppercase text-slate-500 border-b">
+            <tr>
+              <th class="px-4 py-3">ID</th>
+              <th class="px-4 py-3">Name</th>
+              <th class="px-4 py-3">Type</th>
+              <th class="px-4 py-3">Time</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 text-xs">${rowsHtml}</tbody>
+        </table>
+      </div>
+    </section>
+  `;
+  }
+           
       } else {
         document.getElementById('viewRoot').innerHTML = `
           ${tabs}
