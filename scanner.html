@@ -117,7 +117,10 @@
           <span id="syncStatusPill" class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold uppercase tracking-wide">Local Ready</span>
         </div>
       </div>
-
+<!-- School Selector Dropdown -->
+        <select id="scannerSchoolSelect" class="px-3 py-1.5 rounded-xl border border-slate-700 bg-slate-800 text-xs sm:text-sm font-medium text-white focus:outline-none focus:border-emerald-400">
+          <option value="">Select School...</option>
+        </select>
       <!-- Right: Live IST Clock + Sync Settings Button -->
       <div class="flex items-center gap-3">
         <div class="text-right">
@@ -787,7 +790,53 @@
 
     const API_BASE = "https://edunex-saas.onrender.com";
 const SCANNER_KEY = localStorage.getItem("EDUNEX_SCANNER_KEY") || "";
+function initScannerSchoolSelector() {
+  const select = document.getElementById('scannerSchoolSelect');
+  if (!select) return;
 
+  let schools = [];
+  try {
+    const db = JSON.parse(localStorage.getItem('edunex_saas_db_v3') || 'null');
+    if (Array.isArray(db?.schools)) schools = db.schools;
+  } catch (_) {}
+
+  const params = new URLSearchParams(window.location.search);
+  let userSchoolId = null;
+  try {
+    const user = JSON.parse(localStorage.getItem('edunex_user') || 'null');
+    userSchoolId = user?.schoolId || user?.school_id || user?.school?.id || null;
+  } catch (_) {}
+
+  const savedId =
+    params.get('schoolId') ||
+    params.get('school_id') ||
+    userSchoolId ||
+    localStorage.getItem('EDUNEX_SCHOOL_ID') ||
+    (schools[0]?.id ?? '');
+
+  select.innerHTML =
+    `<option value="">Select School...</option>` +
+    schools
+      .map(s => `<option value="${s.id}">${s.name || s.school_name || `School #${s.id}`}</option>`)
+      .join('');
+
+  if (savedId) {
+    select.value = String(savedId);
+    localStorage.setItem('EDUNEX_SCHOOL_ID', String(savedId));
+  }
+
+  select.addEventListener('change', () => {
+    const val = select.value;
+    if (val) {
+      localStorage.setItem('EDUNEX_SCHOOL_ID', val);
+      const url = new URL(window.location.href);
+      url.searchParams.set('schoolId', val);
+      window.history.replaceState({}, '', url.toString());
+    } else {
+      localStorage.removeItem('EDUNEX_SCHOOL_ID');
+    }
+  });
+}
 async function syncToBackend(entry) {
   const token = localStorage.getItem("edunex_token") || "";
   const rawSchoolId = localStorage.getItem("EDUNEX_SCHOOL_ID");
@@ -796,17 +845,41 @@ async function syncToBackend(entry) {
   if (!token) {
     throw new Error("Auth token missing. Please sign in first.");
   }
-  if (!schoolId) {
-    throw new Error("School context missing. Select a school before scanning.");
-  }
+  const params = new URLSearchParams(window.location.search);
+  const selectedSchool = document.getElementById('scannerSchoolSelect')?.value || '';
+  let resolvedSchoolId =
+    selectedSchool ||
+    schoolId ||
+    entry?.schoolId ||
+    entry?.school_id ||
+    params.get('schoolId') ||
+    params.get('school_id') ||
+    params.get('school');
 
-  const payload = {
-    school_id: schoolId,
-    student_code: entry.id || entry.student_code,
-    punch_type: entry.punchType,
-    method: entry.method,
-    timestamp: new Date(entry.ts || Date.now()).toISOString()
-  };
+
+  
+
+if (!resolvedSchoolId) {
+  try {
+    const user = JSON.parse(localStorage.getItem('edunex_user') || 'null');
+    resolvedSchoolId = user?.schoolId || user?.school_id || user?.school?.id || null;
+  } catch (_) {}
+}
+
+if (!resolvedSchoolId) {
+  try {
+    const db = JSON.parse(localStorage.getItem('edunex_saas_db_v3') || 'null');
+    const activeId = db?.activeSchoolId || db?.currentSchoolId;
+    const found = Array.isArray(db?.schools)
+      ? db.schools.find(s => String(s.id) === String(activeId)) || db.schools[0]
+      : null;
+    resolvedSchoolId = found?.id || null;
+  } catch (_) {}
+}
+
+if (!resolvedSchoolId) {
+  throw new Error('School context missing. Select a school before scanning.');
+}
 
   const res = await fetch(`${API_BASE}/api/attendance/scan`, {
     method: "POST",
