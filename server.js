@@ -284,12 +284,23 @@ app.delete("/api/schools/:id", authMiddleware, async (req, res) => {
 
     const schoolId = schoolRes.rows[0].id;
 
-    // Agar koi table aapke DB mein nahi hai, toh us line ko hata dena
-    await client.query("DELETE FROM attendance_alerts WHERE school_id = $1", [schoolId]);
-    await client.query("DELETE FROM attendance_logs WHERE school_id = $1", [schoolId]);
-    await client.query("DELETE FROM students WHERE school_id = $1", [schoolId]);
-    await client.query("DELETE FROM teachers WHERE school_id = $1", [schoolId]);
-    await client.query("DELETE FROM users WHERE school_id = $1", [schoolId]);
+    const safeDelete = async (sql, params) => {
+      await client.query("SAVEPOINT sp_del");
+      try {
+        await client.query(sql, params);
+        await client.query("RELEASE SAVEPOINT sp_del");
+      } catch (e) {
+        await client.query("ROLLBACK TO SAVEPOINT sp_del");
+        console.warn("Skip delete step:", e.code || e.message);
+      }
+    };
+
+    await safeDelete("DELETE FROM attendance_alerts WHERE school_id = $1", [schoolId]);
+    await safeDelete("DELETE FROM attendance_logs WHERE school_id = $1", [schoolId]);
+    await safeDelete("DELETE FROM students WHERE school_id = $1", [schoolId]);
+    await safeDelete("DELETE FROM teachers WHERE school_id = $1", [schoolId]);
+    await safeDelete("DELETE FROM users WHERE school_id = $1", [schoolId]);
+
     await client.query("DELETE FROM schools WHERE id = $1", [schoolId]);
 
     await client.query("COMMIT");
@@ -297,7 +308,11 @@ app.delete("/api/schools/:id", authMiddleware, async (req, res) => {
   } catch (err) {
     await client.query("ROLLBACK");
     console.error("DELETE /api/schools/:id error:", err);
-    return res.status(500).json({ error: "Failed to delete school" });
+    return res.status(500).json({
+      error: "Failed to delete school",
+      detail: err.message,
+      code: err.code
+    });
   } finally {
     client.release();
   }
