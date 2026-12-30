@@ -1057,7 +1057,8 @@
                     <td class="px-4 py-3 text-center font-bold tabular-nums">${s.teachers.length}</td>
                     <td class="px-4 py-3 text-right whitespace-nowrap">
                       <button onclick="openSchoolPortalAsAdmin('${s.id}')" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-indigo-600 text-white text-xs font-semibold transition">Open Portal <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i></button>
-                    </td>
+                      <button type="button" onclick="deleteSchoolFromAdmin('${s.id}')" class="ml-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100">Delete</button>
+                      </td>
                   </tr>
                 `).join('')}
               </tbody>
@@ -1065,8 +1066,57 @@
           </div>
         </section>
       `;
+    
     }
+     async function deleteSchoolFromAdmin(schoolId) {
+  const idx = (db?.schools || []).findIndex(x => String(x.id) === String(schoolId));
+  const sch = idx >= 0 ? db.schools[idx] : null;
+  const label = sch?.name || schoolId;
 
+  if (!confirm(`"${label}" aur uska data delete karna hai?`)) return;
+
+  const baseUrl = typeof API_BASE !== 'undefined' ? API_BASE : '';
+  const token = localStorage.getItem('edunex_token');
+
+  if (baseUrl && token) {
+    try {
+      const res = await fetch(`${baseUrl}/api/schools/${encodeURIComponent(schoolId)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+
+      if (res.status === 401) {
+        localStorage.removeItem('edunex_token');
+        localStorage.removeItem('edunex_user');
+        localStorage.removeItem('EDUNEX_SCHOOL_ID');
+        location.reload();
+        return;
+      }
+
+      if (!res.ok && res.status !== 404) {
+        const err = await res.json().catch(() => ({}));
+        alert(err.message || err.error || `Delete failed (${res.status})`);
+        return;
+      }
+    } catch (e) {
+      console.warn('DELETE /api/schools fallback:', e);
+    }
+  }
+
+  if (idx >= 0) {
+    db.schools.splice(idx, 1);
+    if (typeof saveDb === 'function') saveDb();
+  }
+
+  if (localStorage.getItem('EDUNEX_SCHOOL_ID') === String(schoolId)) {
+    localStorage.removeItem('EDUNEX_SCHOOL_ID');
+  }
+
+  renderAdminOverview();
+  if (typeof showToast === 'function') {
+    showToast(`Deleted ${label}`, 'success');
+  }
+}
     function openAddSchoolModal() {
       const m = document.getElementById('addSchoolModal');
       m.classList.remove('hidden'); m.classList.add('flex');
