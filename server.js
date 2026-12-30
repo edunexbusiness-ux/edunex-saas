@@ -262,7 +262,46 @@ app.get("/api/alerts", authMiddleware, async (req, res) => {
     return res.status(500).json({ error: "Failed to fetch alerts" });
   }
 });
+app.delete("/api/schools/:id", authMiddleware, async (req, res) => {
+  const { id } = req.params;
 
+  if (req.user?.role && !["admin", "super_admin", "company_admin"].includes(req.user.role)) {
+    return res.status(403).json({ error: "Forbidden" });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+
+    const schoolRes = await client.query(
+      "SELECT id FROM schools WHERE id::text = $1 LIMIT 1",
+      [id]
+    );
+    if (schoolRes.rowCount === 0) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ error: "School not found" });
+    }
+
+    const schoolId = schoolRes.rows[0].id;
+
+    // Agar koi table aapke DB mein nahi hai, toh us line ko hata dena
+    await client.query("DELETE FROM attendance_alerts WHERE school_id = $1", [schoolId]);
+    await client.query("DELETE FROM attendance_logs WHERE school_id = $1", [schoolId]);
+    await client.query("DELETE FROM students WHERE school_id = $1", [schoolId]);
+    await client.query("DELETE FROM teachers WHERE school_id = $1", [schoolId]);
+    await client.query("DELETE FROM users WHERE school_id = $1", [schoolId]);
+    await client.query("DELETE FROM schools WHERE id = $1", [schoolId]);
+
+    await client.query("COMMIT");
+    return res.json({ ok: true, deletedId: schoolId });
+  } catch (err) {
+    await client.query("ROLLBACK");
+    console.error("DELETE /api/schools/:id error:", err);
+    return res.status(500).json({ error: "Failed to delete school" });
+  } finally {
+    client.release();
+  }
+});
 ensureColumns()
   .then(() => {
     app.listen(PORT, () => console.log(`Edunex API running on port ${PORT}`));
