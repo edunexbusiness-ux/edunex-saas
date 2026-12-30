@@ -35,7 +35,14 @@ app.use(
   })
 );
 app.use(express.json());
-
+function getIstDateStr(date = new Date()) {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
 async function ensureColumns() {
   await pool.query(`
     ALTER TABLE attendance_logs
@@ -137,8 +144,14 @@ app.post("/api/attendance/scan", async (req, res) => {
 
     const cleanCode = String(student_code).trim();
     const now = new Date();
-    const scanDate = now.toISOString().slice(0, 10);
-    const timeStr = now.toTimeString().slice(0, 8);
+const scanDate = getIstDateStr(now);
+const timeStr = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Kolkata",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hour12: false,
+}).format(now);
 
     const existingRes = await pool.query(
       `SELECT * FROM attendance_logs
@@ -149,29 +162,30 @@ app.post("/api/attendance/scan", async (req, res) => {
 
     let eventType = "IN";
     if (existingRes.rows.length === 0) {
-     await pool.query(
-          `INSERT INTO attendance_logs
-            (school_id, student_code, student_name, role_type, scan_date, in_time, status, updated_at)
-           VALUES ($1, $2, $3, $4, $5, $6, 'present', NOW())
-           ON CONFLICT (school_id, student_code)
-           DO UPDATE SET
-             student_name = COALESCE(EXCLUDED.student_name, attendance_logs.student_name),
-             role_type = EXCLUDED.role_type,
-             scan_date = EXCLUDED.scan_date,
-             in_time = COALESCE(attendance_logs.in_time, EXCLUDED.in_time),
-             status = 'present',
-             updated_at = NOW()`,
-          [school_id, cleanCode, student_name || null, role_type || "student", scanDate, new Date().toISOString()]
-        );
+      await pool.query(
+        `INSERT INTO attendance_logs
+          (school_id, student_code, student_name, role_type, scan_date, in_time, status, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, 'present', NOW())
+         ON CONFLICT (school_id, student_code, scan_date)
+         DO UPDATE SET
+           student_name = COALESCE(EXCLUDED.student_name, attendance_logs.student_name),
+           role_type = EXCLUDED.role_type,
+           scan_date = EXCLUDED.scan_date,
+           in_time = COALESCE(attendance_logs.in_time, EXCLUDED.in_time),
+           status = 'present',
+           updated_at = NOW()`,
+        [school_id, cleanCode, student_name || null, role_type || "student", scanDate, timeStr]
+      );
     } else {
       eventType = "OUT";
       await pool.query(
         `UPDATE attendance_logs
          SET out_time = $1, updated_at = NOW()
          WHERE id = $2`,
-        [new Date().toISOString(), existingRes.rows[0].id]
+        [timeStr, existingRes.rows[0].id]
       );
     }
+
     const msg = `Attendance ${eventType}: ${student_name || cleanCode} (${cleanCode}) at ${timeStr}`;
     await pool.query(
       `INSERT INTO attendance_alerts (school_id, student_code, channel, message_text, status)
