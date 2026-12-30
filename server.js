@@ -22,6 +22,7 @@ if (!SCANNER_SECRET_KEY) {
 const allowedOrigins = [
   process.env.CORS_ORIGIN,
   process.env.FRONTEND_ORIGIN,
+  "https://edunex-saas.netlify.app",
   "http://localhost:5500",
   "http://127.0.0.1:5500"
 ].filter(Boolean);
@@ -231,7 +232,7 @@ app.get("/api/attendance", authMiddleware, async (req, res) => {
           [date]
         );
 
-    return res.json({ date, logs: rows });
+   return res.json({ date, logs: rows, records: rows });
   } catch (err) {
     console.error(err);
     return res.status(500).json({ error: "Failed to fetch attendance" });
@@ -313,6 +314,51 @@ app.delete("/api/schools/:id", authMiddleware, async (req, res) => {
       detail: err.message,
       code: err.code
     });
+  } finally {
+    client.release();
+  }
+});
+app.post("/api/schools", authMiddleware, async (req, res) => {
+  const client = await pool.connect();
+  try {
+    if (!["admin", "super_admin", "company_admin"].includes(req.user?.role)) {
+      return res.status(403).json({ error: "Forbidden" });
+    }
+
+    const { name, city, email, password, school_id } = req.body || {};
+    if (!name || !email || !password) {
+      return res.status(400).json({ error: "name, email, and password are required" });
+    }
+
+    const id = String(school_id || `sch-${Date.now()}`).trim();
+    const cleanEmail = String(email).trim().toLowerCase();
+    const passwordHash = await bcrypt.hash(String(password), 10);
+
+    await client.query("BEGIN");
+    await client.query(
+      `INSERT INTO schools (id, name, city, is_active) VALUES ($1, $2, $3, 1)`,
+      [id, String(name).trim(), city ? String(city).trim() : null]
+    );
+    const userRes = await client.query(
+      `INSERT INTO users (school_id, email, password_hash, role)
+       VALUES ($1, $2, $3, 'school')
+       RETURNING id, school_id, email, role`,
+      [id, cleanEmail, passwordHash]
+    );
+    await client.query("COMMIT");
+
+    return res.status(201).json({
+      ok: true,
+      school: { id, name: String(name).trim(), city: city || null, is_active: 1 },
+      user: userRes.rows[0]
+    });
+  } catch (err) {
+    await client.query("ROLLBACK");
+    if (err.code === "23505") {
+      return res.status(409).json({ error: "Email or school already exists" });
+    }
+    console.error("POST /api/schools error:", err);
+    return res.status(500).json({ error: "Failed to create school" });
   } finally {
     client.release();
   }

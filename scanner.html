@@ -275,16 +275,7 @@
             <button type="button" onclick="stopQrCamera()" class="px-2.5 py-1 rounded-lg bg-white border border-emerald-300 text-emerald-800 hover:bg-emerald-100 font-bold">Stop</button>
           </div>
 
-          <!-- Manual ID Entry -->
-          <form onsubmit="handleManualSubmit(event)">
-            <label for="manualIdInput" class="block text-xs font-bold text-slate-700 mb-1.5">Manual Entry (Student / Teacher ID)</label>
-            <div class="flex gap-2">
-              <input id="manualIdInput" type="text" autocomplete="off" placeholder="e.g., STU101, STU102, TCH01" class="flex-1 px-4 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-sm font-mono uppercase placeholder:normal-case placeholder:font-sans focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500" />
-              <button type="submit" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold shadow-sm transition shrink-0">
-                Mark
-              </button>
-            </div>
-          </form>
+          
 
           
         </div>
@@ -679,14 +670,7 @@
       } catch {}
     }
 
-    function handleManualSubmit(e) {
-      e.preventDefault();
-      const input = document.getElementById('manualIdInput');
-      const val = input.value.trim();
-      if (!val) return;
-      processAttendance(val, 'QR');
-      input.value = '';
-    }
+    
 
     // =========================================================
     // 6. FACE RECOGNITION AI CAMERA & REGISTRATION
@@ -725,15 +709,19 @@
     }
 
     function triggerRealCaptureVerify() {
-      const liveStatus = document.getElementById('faceLiveStatus');
-      liveStatus.textContent = 'Analyzing facial landmarks...';
-      setTimeout(() => {
-        const match = registeredFaces[0] || DEFAULT_DIRECTORY[0];
-        liveStatus.textContent = `Matched: ${match.name} (${match.id}) ✓`;
-        processAttendance(match.id, 'FACE');
-        setTimeout(() => { liveStatus.textContent = 'Position face inside frame...'; }, 2200);
-      }, 650);
-    }
+  if (!Array.isArray(registeredFaces) || !registeredFaces.length) {
+    showToast('Pehle face register karo.', 'error');
+    return;
+  }
+  const liveStatus = document.getElementById('faceLiveStatus');
+  liveStatus.textContent = 'Analyzing facial landmarks...';
+  setTimeout(() => {
+    const match = registeredFaces[0];
+    liveStatus.textContent = `Matched: ${match.name} (${match.id}) ✓`;
+    processAttendance(match.id, 'FACE');
+    setTimeout(() => { liveStatus.textContent = 'Position face inside frame...'; }, 2200);
+  }, 650);
+}
 
     function openRegisterFaceModal() {
       pendingRegPhotoData = '';
@@ -1014,7 +1002,8 @@ async function syncToBackend(entry) {
 logs.unshift(entry);
 if (logs.length > 200) logs = logs.slice(0, 200);
 localStorage.setItem(LOGS_KEY, JSON.stringify(logs));
-
+localStorage.setItem(LOGS_KEY, JSON.stringify(logs));
+  if (typeof renderFeedAndStats === 'function') renderFeedAndStats();
 playBeep(punchType === 'OUT-TIME');
 showConfirmationCard(entry);
     }

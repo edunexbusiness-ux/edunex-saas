@@ -171,7 +171,7 @@
         </div>
 
         <!-- Quick-Fill Demo Credentials -->
-        <div id="demoCredsSection" class="mt-6 pt-5 border-t border-slate-100">
+        <div id="demoCredsSection" class="hidden mt-6 pt-5 border-t border-slate-100"></div>
           <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2.5">Quick-Fill Demo Accounts</div>
           <div id="demoButtonsSchool" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <button type="button" onclick="quickFillLogin('school','sdacademy','sd123')" class="text-left p-2.5 rounded-xl border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100/70 transition flex items-center gap-2.5">
@@ -1130,25 +1130,40 @@
       const m = document.getElementById('addSchoolModal');
       m.classList.add('hidden'); m.classList.remove('flex');
     }
-    function handleAddSchool(e) {
-      e.preventDefault();
-      const name = document.getElementById('newSchoolName').value.trim();
-      const city = document.getElementById('newSchoolCity').value.trim();
-      const monogram = document.getElementById('newSchoolLogo').value.trim().toUpperCase();
-      const username = document.getElementById('newSchoolUser').value.trim().toLowerCase();
-      const password = document.getElementById('newSchoolPass').value.trim();
-      const color = document.getElementById('newSchoolColor').value;
-      if (db.schools.some(s => s.username.toLowerCase() === username)) return showToast('Username already exists!', 'error');
+    async function handleAddSchool(e) {
+  e.preventDefault();
+  const name = document.getElementById('newSchoolName').value.trim();
+  const city = document.getElementById('newSchoolCity').value.trim();
+  const monogram = document.getElementById('newSchoolLogo').value.trim().toUpperCase();
+  const email = document.getElementById('newSchoolUser').value.trim().toLowerCase();
+  const password = document.getElementById('newSchoolPass').value.trim();
+  const color = document.getElementById('newSchoolColor').value;
+  const token = localStorage.getItem('edunex_token');
 
-      const settings = getDefaultTimetableSettings();
-      db.schools.push({
-        id: 'sch-' + Date.now(), name, city, monogram, color, username, password, status: 'Active',
-        classes: [...DEFAULT_CLASSES], timetableSettings: settings, timetable: {}, leaves: {}, substitutions: {},
-        students: [], teachers: []
-      });
-      saveDB(); closeAddSchoolModal(); e.target.reset();
-      showToast(`${name} created!`, 'success'); renderAdminOverview();
-    }
+  if (!token) return showToast('Admin login token missing.', 'error');
+
+  const res = await fetch('https://edunex-saas.onrender.com/api/schools', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${token}`
+    },
+    body: JSON.stringify({ name, city, email, password })
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) return showToast(data.error || 'Failed to create school', 'error');
+
+  const settings = getDefaultTimetableSettings();
+  db.schools.push({
+    id: data.school?.id || ('sch-' + Date.now()),
+    name, city, monogram, color, username: email, password, status: 'Active',
+    classes: [...DEFAULT_CLASSES], timetableSettings: settings, timetable: {}, leaves: {}, substitutions: {},
+    students: [], teachers: []
+  });
+  saveDB(); closeAddSchoolModal(); e.target.reset();
+  showToast(`${name} created & saved in DB!`, 'success'); renderAdminOverview();
+}
 
     // Master Staff & Students Manager (Admin-Only)
     function renderAdminMasterManager() {
@@ -1902,7 +1917,7 @@ async function fetchAttendanceForDate(dateStr) {
     async function renderAttendance() {
       const sch = getActiveSchool();
       if (!sch) return;
-      const selectedDate = window.attendanceDate || '2026-12-30';
+      const selectedDate = window.attendanceDate || getIstDateDefault();
 let records = [];
 let loadError = '';
 try {
@@ -1925,7 +1940,7 @@ try {
       `;
 
       if (attendanceSubTab === 'student') {
-        if (attendanceSubTab === 'student') {
+         
   const rowsHtml = loadError
     ? `<tr><td colspan="4" class="px-4 py-6 text-center text-rose-600 font-medium">${loadError}</td></tr>`
     : records.length === 0
@@ -1938,7 +1953,7 @@ try {
             <td class="px-4 py-3 text-slate-500">${r.time || r.marked_at || '—'}</td>
           </tr>
         `).join('');
-
+        
   document.getElementById('viewRoot').innerHTML = `
     ${tabs}
     <section class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden mt-4">
@@ -1964,7 +1979,7 @@ try {
       </div>
     </section>
   `;
-  }
+  
            
       } else {
         document.getElementById('viewRoot').innerHTML = `
@@ -1985,7 +2000,7 @@ try {
           </section>
         `;
       }
-    }
+    
 
     function toggleStuPA(id) {
       const sch = getActiveSchool();
@@ -2340,7 +2355,7 @@ try {
       m.classList.add('hidden');
       m.classList.remove('flex');
     }
-
+  }
     function submitSchoolStudentFee(e) {
       e.preventDefault();
       const sch = getActiveSchool();

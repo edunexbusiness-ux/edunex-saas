@@ -41,7 +41,10 @@ async function init() {
       created_at TIMESTAMPTZ DEFAULT NOW()
     );
   `);
-
+await pool.query(`
+  CREATE UNIQUE INDEX IF NOT EXISTS attendance_logs_school_student_date_idx
+  ON attendance_logs (school_id, student_code, scan_date);
+`);
   console.log("Tables ready!");
   await pool.end();
 }
