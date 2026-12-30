@@ -826,16 +826,26 @@
       showToast(url ? 'Google Sheet Web App URL saved!' : 'Switched to local browser sync mode.', 'success');
     }
 
-    function syncToGoogleSheet(entry) {
-      const url = localStorage.getItem(SHEET_URL_KEY);
-      if (!url) return;
-      fetch(url, {
-        method: 'POST',
-        mode: 'no-cors',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(entry)
-      }).catch(() => {});
-    }
+    const API_BASE = "https://edunex-saas.onrender.com";
+const SCANNER_KEY = localStorage.getItem("EDUNEX_SCANNER_KEY") || "";
+
+async function syncToBackend(entry) {
+  try {
+    const res = await fetch(`${API_BASE}/api/attendance/scan`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-scanner-key": SCANNER_KEY,
+      },
+      body: JSON.stringify(entry),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.json();
+  } catch (err) {
+    console.error("Backend sync failed:", err);
+  }
+}
+    
 
     function showToast(msg, type = 'info') {
       const container = document.getElementById('toastContainer');
@@ -1009,6 +1019,7 @@
 
       playBeep(punchType === 'OUT-TIME');
       syncToGoogleSheet(entry);
+syncToBackend(entry);
       showConfirmationCard(entry);
       renderFeedAndStats();
     }
