@@ -1013,6 +1013,20 @@
       else if (view === 'fees') renderSchoolFeesManager();
     }
 
+    function kpiCard(label, value, sub = '', valueClass = 'text-slate-900', iconClass = 'fa-chart-bar text-indigo-600 bg-indigo-50') {
+  return `
+    <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 flex items-center justify-between gap-3">
+      <div>
+        <div class="text-xs font-medium text-slate-500">${label}</div>
+        <div class="mt-1 text-2xl font-bold ${valueClass}">${value}</div>
+        ${sub ? `<div class="mt-0.5 text-[11px] text-slate-400">${sub}</div>` : ''}
+      </div>
+      <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${iconClass}">
+        <i class="fa-solid ${iconClass.split(' ')[0]}"></i>
+      </div>
+    </div>
+  `;
+}
     // =========================================================
     // 4. COMPANY ADMIN VIEWS
     // =========================================================
