@@ -838,7 +838,7 @@ async function syncToBackend(entry) {
     student_code: entry.id || entry.student_code,
     punch_type: entry.punchType,
     method: entry.method,
-    timestamp: entry.timestamp || new Date().toISOString()
+    timestamp: new Date(entry.ts || Date.now()).toISOString()
   };
 
   const res = await fetch("https://edunex-saas.onrender.com/api/attendance/scan", {
