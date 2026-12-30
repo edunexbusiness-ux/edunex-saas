@@ -149,20 +149,20 @@ app.post("/api/attendance/scan", async (req, res) => {
 
     let eventType = "IN";
     if (existingRes.rows.length === 0) {
-      await pool.query(
-        `INSERT INTO attendance_logs
-          (school_id, student_code, student_name, role_type, scan_date, in_time, status, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, 'present', NOW())
-         ON CONFLICT (school_id, student_code)
-         DO UPDATE SET
-           student_name = COALESCE(EXCLUDED.student_name, attendance_logs.student_name),
-           role_type = EXCLUDED.role_type,
-           scan_date = EXCLUDED.scan_date,
-           in_time = COALESCE(attendance_logs.in_time, EXCLUDED.in_time),
-           status = 'present',
-           updated_at = NOW()`,
-        [school_id, cleanCode, student_name || null, role_type || "student", scanDate, timeStr]
-      );
+     await pool.query(
+          `INSERT INTO attendance_logs
+            (school_id, student_code, student_name, role_type, scan_date, in_time, status, updated_at)
+           VALUES ($1, $2, $3, $4, $5, $6, 'present', NOW())
+           ON CONFLICT (school_id, student_code)
+           DO UPDATE SET
+             student_name = COALESCE(EXCLUDED.student_name, attendance_logs.student_name),
+             role_type = EXCLUDED.role_type,
+             scan_date = EXCLUDED.scan_date,
+             in_time = COALESCE(attendance_logs.in_time, EXCLUDED.in_time),
+             status = 'present',
+             updated_at = NOW()`,
+          [school_id, cleanCode, student_name || null, role_type || "student", scanDate, new Date().toISOString()]
+        );
     } else {
       eventType = "OUT";
       await pool.query(
