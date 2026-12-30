@@ -1183,6 +1183,64 @@ showConfirmationCard(entry);
     updateSyncPill();
     renderRegisteredFaces();
     renderFeedAndStats();
+    (async function ensureScannerReady() {
+  const select = document.getElementById('scannerSchoolSelect');
+  if (!select) return;
+
+  const API = window.API_BASE || 'https://edunex-saas.onrender.com';
+  const token = localStorage.getItem('edunex_token') || '';
+  let schools = [];
+
+  // 1. Try backend /api/schools first
+  try {
+    const res = await fetch(`${API}/api/schools`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {}
+    });
+    if (res.ok) {
+      const data = await res.json();
+      schools = Array.isArray(data) ? data : (data.schools || data.data || []);
+    }
+  } catch (_) {}
+
+  // 2. Fallback to localStorage DB / user
+  if (!schools.length) {
+    try {
+      const db = JSON.parse(localStorage.getItem('edunex_saas_db_v3') || 'null');
+      if (Array.isArray(db?.schools)) schools = db.schools;
+    } catch (_) {}
+  }
+
+  // 3. Populate dropdown
+  if (schools.length) {
+    const params = new URLSearchParams(window.location.search);
+    const savedId =
+      params.get('schoolId') ||
+      params.get('school_id') ||
+      localStorage.getItem('EDUNEX_SCHOOL_ID') ||
+      String(schools[0].id ?? schools[0]._id ?? '');
+
+    select.innerHTML = schools
+      .map((s) => {
+        const id = String(s.id ?? s._id ?? '');
+        const name = s.name || s.school_name || `School ${id}`;
+        const city = s.city ? ` (${s.city})` : '';
+        return `<option value="${id}">${name}${city}</option>`;
+      })
+      .join('');
+
+    select.value = savedId;
+    if (select.value) {
+      localStorage.setItem('EDUNEX_SCHOOL_ID', select.value);
+    }
+  }
+
+  // 4. Clean "Quick Demo Scan" label if still present
+  document.querySelectorAll('p, span, div, label').forEach((el) => {
+    if (el.children.length === 0 && /demo/i.test(el.textContent || '')) {
+      el.textContent = el.textContent.replace(/demo/gi, 'Quick').trim();
+    }
+  });
+})();
   </script>
 </body>
 </html>

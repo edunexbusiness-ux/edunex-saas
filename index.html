@@ -2405,6 +2405,47 @@ try {
       showToast(`Added fee ledger for ${name} (${id})`, 'success');
       renderSchoolFeesManager();
     }
+    // 1. Guarantee renderQRScanner is always on window (fixes index:1015 ReferenceError)
+if (typeof renderQRScanner === 'function') {
+  window.renderQRScanner = renderQRScanner;
+}
+if (typeof window.renderQRScanner !== 'function') {
+  window.renderQRScanner = function (container) {
+    const target =
+      (container && container.nodeType ? container : null) ||
+      document.getElementById('viewRoot') ||
+      document.getElementById('app') ||
+      document.body;
+    const params = new URLSearchParams(window.location.search);
+    const sid =
+      params.get('schoolId') ||
+      params.get('school_id') ||
+      localStorage.getItem('EDUNEX_SCHOOL_ID') ||
+      '';
+    const url = sid ? `scanner.html?schoolId=${encodeURIComponent(sid)}` : 'scanner.html';
+    if (target) {
+      target.innerHTML = `
+        <div class="p-6 max-w-4xl mx-auto">
+          <div class="rounded-2xl border border-slate-200 bg-white p-6 flex items-center justify-between gap-4">
+            <div>
+              <h2 class="text-lg font-bold text-slate-900">QR ID Cards & Scanner</h2>
+              <p class="text-sm text-slate-600 mt-1">Open live scanner with selected school context.</p>
+            </div>
+            <a href="${url}" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold">Open Live Scanner</a>
+          </div>
+        </div>`;
+    }
+  };
+}
+
+// 2. Remove any leftover "Demo" / "simulator" visible text in headings/subtitles
+document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('h1, h2, p, span, button, title').forEach((el) => {
+    if (el.children.length === 0 && /demo/i.test(el.textContent || '')) {
+      el.textContent = el.textContent.replace(/\s*-?\s*demo\b/gi, '').trim();
+    }
+  });
+});
   </script>
 </body>
 </html>
