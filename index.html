@@ -1075,15 +1075,18 @@
 
   if (!confirm(`"${label}" aur uska data delete karna hai?`)) return;
 
-  const baseUrl = typeof API_BASE !== 'undefined' ? API_BASE : '';
+  const baseUrl = (typeof API_BASE !== 'undefined' && API_BASE) ? API_BASE : '';
   const token = localStorage.getItem('edunex_token');
 
-  if (baseUrl && token) {
-    try {
-      const res = await fetch(`${baseUrl}/api/schools/${encodeURIComponent(schoolId)}`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` }
-      });
+  if (!baseUrl || !token) {
+    alert('API_BASE ya token missing hai; backend delete nahi ho paya.');
+    return;
+  }
+
+  const res = await fetch(`${baseUrl}/api/schools/${encodeURIComponent(schoolId)}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` }
+  });
 
       if (res.status === 401) {
         localStorage.removeItem('edunex_token');
@@ -1093,15 +1096,13 @@
         return;
       }
 
-      if (!res.ok && res.status !== 404) {
+      if (!res.ok) { {
         const err = await res.json().catch(() => ({}));
         alert(err.message || err.error || `Delete failed (${res.status})`);
         return;
       }
-    } catch (e) {
-      console.warn('DELETE /api/schools fallback:', e);
-    }
-  }
+    } 
+  
 
   if (idx >= 0) {
     db.schools.splice(idx, 1);
