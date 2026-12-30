@@ -169,10 +169,9 @@ app.post("/api/attendance/scan", async (req, res) => {
         `UPDATE attendance_logs
          SET out_time = $1, updated_at = NOW()
          WHERE id = $2`,
-        [timeStr, existingRes.rows[0].id]
+        [new Date().toISOString(), existingRes.rows[0].id]
       );
     }
-
     const msg = `Attendance ${eventType}: ${student_name || cleanCode} (${cleanCode}) at ${timeStr}`;
     await pool.query(
       `INSERT INTO attendance_alerts (school_id, student_code, channel, message_text, status)
