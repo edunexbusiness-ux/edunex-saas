@@ -170,9 +170,9 @@
           </button>
         </div>
 
-        <!-- Quick-Fill Demo Credentials -->
+        <!-- Quick-Fill Credentials -->
         <div id="demoCredsSection" class="hidden mt-6 pt-5 border-t border-slate-100"></div>
-          <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2.5">Quick-Fill Demo Accounts</div>
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2.5">Quick-Fill Accounts</div>
           <div id="demoButtonsSchool" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <button type="button" onclick="quickFillLogin('school','sdacademy','sd123')" class="text-left p-2.5 rounded-xl border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100/70 transition flex items-center gap-2.5">
               <span class="w-8 h-8 rounded-lg bg-indigo-600 text-white text-xs font-bold flex items-center justify-center shrink-0">SD</span>
@@ -951,7 +951,7 @@
           ${navBtn('admin-tt-settings', 'fa-sliders', 'Timetable Setup & Settings')}
           <div class="pt-5 px-3">
             <button onclick="resetDemoDatabase()" class="w-full py-2 px-3 rounded-xl text-[11px] font-semibold border border-rose-200 bg-rose-50/70 text-rose-700 hover:bg-rose-100 transition flex items-center justify-center gap-1.5">
-              <i class="fa-solid fa-rotate-left"></i> Reset Demo Data
+              <i class="fa-solid fa-rotate-left"></i> Reset Data
             </button>
           </div>
         `;
@@ -997,7 +997,7 @@
         'attendance': ['Attendance Management', 'Track daily Student & Teacher attendance with parent alert statuses'],
         'reports': ['Weekly & Monthly Reports', 'Class-wise & teacher-wise summaries with CSV & PDF print export'],
         'timetable': ['Dynamic Timetable & Substitutions', 'Class schedules, Master School PDF (All Classes) & Auto-Substitution'],
-        'qr-scanner': ['QR ID Cards & Scanner Demo', 'Printable QR ID cards and live attendance punch simulator'],
+        'qr-scanner': ['QR ID Cards & Scanner ', 'Printable QR ID cards and live attendance punch simulator'],
         'fees': ['Fees Manager', 'Collect fees, print receipts, track pending dues & send WhatsApp reminders']
       };
       document.getElementById('pageTitle').textContent = titles[view][0];
@@ -1505,7 +1505,7 @@
     function resetDemoDatabase() {
       db = getDefaultDB();
       saveDB();
-      showToast('Demo database reset to defaults.', 'info');
+      showToast(' database reset to defaults.', 'info');
       renderAdminOverview();
     }
 

@@ -107,13 +107,13 @@
 
         <div class="hidden md:block h-8 w-px bg-slate-700"></div>
 
-        <!-- SD Academy Gate 1 Kiosk Badge -->
+        <!--  Academy Kiosk Badge -->
         <div class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-800/90 border border-slate-700 text-xs font-semibold">
           <span class="relative flex h-2.5 w-2.5">
             <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
             <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
           </span>
-          <span class="text-slate-100">SD Academy — Gate 1 Kiosk</span>
+          <span class="text-slate-100">Academy — Kiosk</span>
           <span id="syncStatusPill" class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold uppercase tracking-wide">Local Ready</span>
         </div>
       </div>
@@ -880,7 +880,27 @@ if (!resolvedSchoolId) {
 if (!resolvedSchoolId) {
   throw new Error('School context missing. Select a school before scanning.');
 }
+const numericSchoolId = /^\d+$/.test(String(resolvedSchoolId))
+    ? Number(resolvedSchoolId)
+    : resolvedSchoolId;
 
+  const schoolPrefix = String(numericSchoolId) === '1'
+    ? 'SCA'
+    : String(numericSchoolId || 'SCH').replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 4);
+
+  const rawCode = String(
+    entry?.student_code || entry?.studentCode || entry?.code || entry?.id || ''
+  ).trim();
+
+  const studentCode = rawCode || `${schoolPrefix}STUD506`;
+
+  const payload = {
+    school_id: numericSchoolId,
+    student_code: studentCode,
+    student_name: entry?.name || entry?.student_name || '',
+    mode: entry?.mode || 'qr_or_code',
+    timestamp: entry?.timestamp || new Date().toISOString()
+  };
   const res = await fetch(`${API_BASE}/api/attendance/scan`, {
     method: "POST",
     headers: {
