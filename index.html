@@ -1075,7 +1075,11 @@
 
   if (!confirm(`"${label}" aur uska data delete karna hai?`)) return;
 
-  const baseUrl = (typeof API_BASE !== 'undefined' && API_BASE) ? API_BASE : '';
+  const baseUrl =
+  (typeof API_BASE !== 'undefined' && API_BASE) ||
+  window.API_BASE ||
+  window.API_URL ||
+  'https://edunex-saas.onrender.com';
   const token = localStorage.getItem('edunex_token');
 
   if (!baseUrl || !token) {
