@@ -830,19 +830,29 @@
 const SCANNER_KEY = localStorage.getItem("EDUNEX_SCANNER_KEY") || "";
 
 async function syncToBackend(entry) {
-  try {
-    const res = await fetch(`${API_BASE}/api/attendance/scan`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-scanner-key": SCANNER_KEY,
-      },
-      body: JSON.stringify(entry),
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return await res.json();
-  } catch (err) {
-    console.error("Backend sync failed:", err);
+  const scannerKey = localStorage.getItem("EDUNEX_SCANNER_KEY") || "edunex-scanner-live-98765";
+  const schoolId = Number(localStorage.getItem("EDUNEX_SCHOOL_ID") || 1);
+
+  const payload = {
+    school_id: schoolId,
+    student_code: entry.id || entry.student_code,
+    punch_type: entry.punchType,
+    method: entry.method,
+    timestamp: entry.timestamp || new Date().toISOString()
+  };
+
+  const res = await fetch("https://edunex-saas.onrender.com/api/attendance/scan", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-scanner-key": scannerKey
+    },
+    body: JSON.stringify(payload)
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    console.error("Backend sync failed:", res.status, errText);
   }
 }
     
