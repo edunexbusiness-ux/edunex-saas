@@ -1018,8 +1018,8 @@ async function syncToBackend(entry) {
       localStorage.setItem(LOGS_KEY, JSON.stringify(logs));
 
       playBeep(punchType === 'OUT-TIME');
-      syncToGoogleSheet(entry);
-syncToBackend(entry);
+      syncToBackend(entry);
+
       showConfirmationCard(entry);
       renderFeedAndStats();
     }
